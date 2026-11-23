@@ -1,0 +1,5 @@
+cmake_minimum_required(VERSION 3.22)
+project(comms_core LANGUAGES CXX)
+add_library(comms_core STATIC core.cpp)
+target_compile_features(comms_core PUBLIC cxx_std_17)
+target_include_directories(comms_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
