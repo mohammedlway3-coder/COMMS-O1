@@ -1,1 +1,1 @@
-{"name":"comms-o1-rendezvous","version":"0.1.0","private":true,"description":"Minimal signaling service for COMMS-O1 WebRTC peer mesh","main":"signaling.js","scripts":{"start":"node signaling.js"},"dependencies":{"ws":"^8.18.0"}}
+{"name":"comms-o1-rendezvous","version":"0.1.0","private":true,"description":"Minimal signaling service for COMMS-O1 WebRTC peer mesh","main":"signaling.js","scripts":{"start":"node signaling.js","test":"node --test test/*.test.js"},"dependencies":{"ws":"^8.18.0"}}
