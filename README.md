@@ -1,19 +1,21 @@
 # COMMS-O1
 
-Experimental browser-based peer-to-peer messaging prototype.
+Hybrid mobile-first messaging prototype for a private circle of 2–10 people.
 
-## Run
-Open `index.html` in a modern browser. Some browsers restrict WebRTC from local file URLs; if needed, serve the folder using a simple local HTTP server.
+## Architecture
+- **HTML/CSS** responsive phone/tablet UI in `web/`.
+- **JavaScript** UI behavior and bridge calls.
+- **Kotlin / Android WebView** mobile shell and JavaScript bridge.
+- **C++** portable native core for future networking and message handling.
 
-## Connect
-1. Person A clicks **Create invite** and shares the generated code.
-2. Person B pastes the invite code and clicks **Join invite**, then sends their reply code back.
-3. Person A pastes the reply code into the join/finish field and clicks **Finish connection**.
-4. Chat and files transfer over a direct WebRTC data channel.
+## Current state
+This is an architecture/UI scaffold, not yet a functioning decentralized messenger. UI messages are local; the native bridge is a placeholder. Peer discovery, transport, file transfer, persistence and end-to-end encryption are not yet implemented. Do not use for sensitive communications.
 
-## Prototype limitations
-- Manual signaling (copy/paste codes); no automatic discovery or signaling infrastructure.
-- STUN only; connectivity may fail behind restrictive NAT/firewalls. No TURN relay.
-- Files limited to 10 MB.
-- Not audited for security; do not use for sensitive communications.
-- Prototype, not a production decentralized messaging network.
+## Roadmap
+1. Android WebView shell and asset loading.
+2. Integrate vetted WebRTC libraries for direct peer connectivity, including relay fallback.
+3. Add authenticated peer discovery/invites suitable for the small group.
+4. Use audited cryptographic library primitives for end-to-end encryption; never custom cryptography.
+5. Chunked, resumable file transfers with consent, limits and integrity verification.
+
+Preview `web/index.html` in a browser. Android packaging/build setup remains to be completed.
