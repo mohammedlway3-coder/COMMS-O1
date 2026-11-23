@@ -1,20 +1,18 @@
 # COMMS-O1
 
-Hybrid phone/tablet messenger prototype for a private group (2–10 users).
+Experimental tablet/phone source project for a private 2–10-person circle.
 
-## Android Studio
-Open the `android/` directory as a project in Android Studio. Let Gradle sync, then run the app on an Android emulator or connected device. This is a source project intended to be run from the IDE; no APK is supplied here. Requires Android Studio with Android SDK 35 and compatible JDK/Gradle tooling.
+## Run on tablet with an Android IDE
+Open/import the `android/` folder as a Gradle Android project in an Android IDE that supports Gradle and Kotlin (for example Android Studio or a compatible tablet IDE). Allow Gradle sync, then run the app on a device/emulator. This is source-code project execution, not a prebuilt APK. The app embeds the web UI in a WebView.
 
-The Android WebView loads the UI from `android/app/src/main/assets/web/`. If you edit the main UI under `web/`, copy those files into the asset directory as well.
+## Browser preview
+Open `web/index.html` from a browser. The signaling URL must be configured as `wss://` in the UI. Browser file:// clipboard features may be limited.
 
 ## Networking
-WebRTC data channels attempt direct peer communication over the internet. The signaling server in `server/` exchanges connection negotiation only. It must be hosted publicly behind TLS and configured in the app as a `wss://` URL. STUN is currently configured in the client; reliable connectivity on restrictive networks often requires a properly operated TURN relay, which is not included.
-
-## Run signaling service
-In `server/`: `npm install`, then `npm start`. For internet deployment, put it behind a TLS reverse proxy or use secure hosting. `docker-compose.yml` is a deployment template.
+WebRTC data-channel mesh plus signaling service. Server in `server/` exchanges connection negotiation only. Deploy behind TLS/WSS and configure TURN for difficult network paths. The signaling service is not deployed here. Direct connections and multi-device group mesh have not been end-to-end tested. Message/file encryption, file transfers, persistence and identity verification are not implemented. **Do not use this prototype for sensitive communications.**
 
 ## Tests
-From `server/`, run `npm test`. The Node integration tests check rendezvous joining, signal forwarding and malformed invitation rejection.
+Run `./tests/run.sh` from repository root in a Linux/macOS shell with Node.js and a C++ compiler installed. The smoke tests check syntax, expected client/server wiring, asset presence, and native payload-bound validation. These are not full networking tests.
 
-## Security status
-Experimental, not suitable for sensitive communication. The signaling room token is a bearer secret. Peer identity verification, audited end-to-end encryption, reliable relay configuration, persistence, and file transfer are not complete. The mesh is intended only for a very small group.
+## Android project
+`android/` is a Gradle/Kotlin source project. A Gradle wrapper is not currently included; use an IDE-installed Gradle or add wrapper files through the IDE.
