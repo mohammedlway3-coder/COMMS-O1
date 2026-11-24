@@ -17,19 +17,30 @@ export class SignalingHub {
     if (request.method !== "POST") return Response.json({ error: "POST required" }, { status: 405, headers: cors });
     let body; try { body = await request.json(); } catch { return Response.json({ error: "Invalid request" }, { status: 400, headers: cors }); }
     if (typeof body.code !== "string" || !/^[A-Za-z0-9]{128}$/.test(body.code)) return Response.json({ error: "A valid invitation code is required" }, { status: 400, headers: cors });
-    const apiKey = request.headers.get("X-Internal-Metered-Key");
-    const appHost = request.headers.get("X-Internal-Metered-Host");
-    if (!apiKey || !appHost || !/^[a-z0-9-]+\.metered\.live$/i.test(appHost)) return Response.json({ error: "TURN service is not configured on the server" }, { status: 503, headers: cors });
-    const ip = request.headers.get("CF-Connecting-IP") || "unknown";
-    const now = Date.now(); const recent = (this.turnRequests.get(ip) || []).filter(t => now - t < 60000);
+    const apiToken = request.headers.get("X-Internal-Turnix-Token");
+    if (!apiToken) return Response.json({ error: "TURN service is not configured on the server" }, { status: 503, headers: cors });
+    const ip = request.headers.get("CF-Connecting-IP") || "";
+    const rateKey = ip || "unknown";
+    const now = Date.now(); const recent = (this.turnRequests.get(rateKey) || []).filter(t => now - t < 60000);
     if (recent.length >= 10) return Response.json({ error: "Too many TURN requests. Try again in a minute." }, { status: 429, headers: cors });
-    recent.push(now); this.turnRequests.set(ip, recent);
+    recent.push(now); this.turnRequests.set(rateKey, recent);
     try {
-      const upstream = await fetch("https://" + appHost + "/api/v1/turn/credentials?apiKey=" + encodeURIComponent(apiKey), { headers: { "Accept": "application/json" }, cf: { cacheTtl: 0 } });
-      if (!upstream.ok) return Response.json({ error: "TURN provider rejected the server credentials" }, { status: 502, headers: cors });
-      const servers = await upstream.json();
-      if (!Array.isArray(servers) || !servers.length) return Response.json({ error: "TURN provider returned no ICE servers" }, { status: 502, headers: cors });
-      return Response.json({ iceServers: servers }, { headers: cors });
+      const headers = { "Authorization": "Bearer " + apiToken, "Content-Type": "application/json", "Accept": "application/json" };
+      if (ip) headers["X-TURN-CLIENT-IP"] = ip;
+      const upstream = await fetch("https://turnix.io/api/v1/credentials/ice", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ ttl: 3600 }),
+        signal: AbortSignal.timeout(10000),
+        cf: { cacheTtl: 0 }
+      });
+      const result = await upstream.json();
+      if (!upstream.ok) {
+        const message = upstream.status === 429 ? "TURN provider usage limit reached" : upstream.status === 401 ? "TURN provider token is invalid" : "TURN provider could not issue credentials";
+        return Response.json({ error: message }, { status: upstream.status === 429 ? 429 : 502, headers: cors });
+      }
+      if (!Array.isArray(result.iceServers) || !result.iceServers.length) return Response.json({ error: "TURN provider returned no ICE servers" }, { status: 502, headers: cors });
+      return Response.json({ iceServers: result.iceServers, expiresAt: result.expiresAt || null }, { headers: cors });
     } catch { return Response.json({ error: "Could not contact TURN provider" }, { status: 502, headers: cors }); }
   }
   send(ws,msg){try{if(ws.readyState===1)ws.send(JSON.stringify(msg))}catch{}}
@@ -59,8 +70,7 @@ export default { async fetch(request,env){
   const id=env.HUB.idFromName("comms-o1-global-hub");
   if (new URL(request.url).pathname === "/turn-credentials") {
     const headers = new Headers(request.headers);
-    headers.set("X-Internal-Metered-Key", env.METERED_API_KEY || "");
-    headers.set("X-Internal-Metered-Host", env.METERED_APP_HOST || "");
+    headers.set("X-Internal-Turnix-Token", env.TURNIX_API_TOKEN || "");
     request = new Request(request, { headers });
   }
   return env.HUB.get(id).fetch(request);
