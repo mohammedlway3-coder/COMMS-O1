@@ -1,3 +1,5 @@
+## SORRY I TYPED HERE, JUST SO YOU KNOW I AM IN, AND IS THIS PRIVATE?
+
 # COMMS-O1
 
 Experimental tablet/phone source project for a private 2–10-person circle.
