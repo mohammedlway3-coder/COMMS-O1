@@ -1,4 +1,4 @@
-##Mohammed:okay dokinallnIncare is that now you also have access to COMMS-O1... bruh my fingers hurt... but it is close to perfection... it even uses free servers from CloudFlare and turnix to work internationally.
+##Mohammed:okay dokinallnIncare is that now you also have access to COMMS-O1... bruh my fingers hurt... but it is close to perfection... it even uses free servers from CloudFlare and turnix to work internationally... and yes this is private.
 ## SORRY I TYPED HERE, JUST SO YOU KNOW I AM IN, AND IS THIS PRIVATE?
 
 # COMMS-O1
