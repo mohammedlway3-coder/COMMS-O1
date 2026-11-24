@@ -7,7 +7,7 @@ export class SignalingHub {
     if (request.headers.get("Upgrade") !== "websocket") return new Response("COMMS-O1 Cloudflare signaling hub", {status:200});
     const pair = new WebSocketPair(); const client=pair[0], ws=pair[1]; ws.accept();
     const id=crypto.randomUUID(); this.clients.set(id,{ws,room:null});
-    ws.addEventListener("message", event => { try { this.handle(id,JSON.parse(event.data)); } catch { try{ws.close(1003,"Invalid message")}catch{} } });
+    ws.addEventListener("message", event => { Promise.resolve().then(() => this.handle(id, JSON.parse(event.data))).catch(() => { try { ws.close(1003, "Invalid message"); } catch {} }); });
     ws.addEventListener("close",()=>this.remove(id)); ws.addEventListener("error",()=>this.remove(id));
     return new Response(null,{status:101,webSocket:client});
   }
@@ -44,13 +44,25 @@ export class SignalingHub {
     } catch { return Response.json({ error: "Could not contact TURN provider" }, { status: 502, headers: cors }); }
   }
   send(ws,msg){try{if(ws.readyState===1)ws.send(JSON.stringify(msg))}catch{}}
-  handle(id,m){
+  async handle(id,m){
     const c=this.clients.get(id); if(!c)return;
     if(m.type==="join"){
       if(typeof m.code!=="string"||!/^[A-Za-z0-9]{128}$/.test(m.code)){this.send(c.ws,{type:"error",message:"Invalid invitation code format"});return}
+      if(c.room)return;
+      const expiryKey = "room-expiry:" + m.code;
+      const now = Date.now();
+      let expiresAt = await this.state.storage.get(expiryKey);
+      if (expiresAt === undefined) {
+        expiresAt = now + 48 * 60 * 60 * 1000;
+        await this.state.storage.put(expiryKey, expiresAt);
+        const alarm = await this.state.storage.getAlarm();
+        if (alarm === null || expiresAt < alarm) await this.state.storage.setAlarm(expiresAt);
+      } else if (now >= expiresAt) {
+        this.send(c.ws, {type:"error", message:"This invitation code has expired. Ask the group creator for a new code."});
+        return;
+      }
       let room=this.rooms.get(m.code); if(!room){room=new Set();this.rooms.set(m.code,room)}
       if(room.size>=50){this.send(c.ws,{type:"error",message:"Group is full (50 members maximum)"});return}
-      if(c.room)return;
       c.room=m.code;room.add(id);
       this.send(c.ws,{type:"ready",id});this.send(c.ws,{type:"joined",peers:[...room].filter(x=>x!==id)});
       for(const other of room)if(other!==id)this.send(this.clients.get(other)?.ws,{type:"peer-joined",id});
@@ -59,6 +71,22 @@ export class SignalingHub {
     if(m.type==="signal"&&c.room&&typeof m.to==="string"&&["offer","answer","ice"].includes(m.kind)){
       const target=this.clients.get(m.to);if(target&&target.room===c.room)this.send(target.ws,{type:"signal",from:id,kind:m.kind,data:m.data});
     }
+  }
+  async alarm() {
+    const now = Date.now();
+    const entries = await this.state.storage.list({prefix:"room-expiry:"});
+    let nextAlarm = null;
+    for (const [key, expiresAt] of entries) {
+      if (now >= expiresAt) {
+        await this.state.storage.delete(key);
+        const code = key.slice("room-expiry:".length);
+        const room = this.rooms.get(code);
+        if (room && room.size === 0) this.rooms.delete(code);
+      } else if (nextAlarm === null || expiresAt < nextAlarm) {
+        nextAlarm = expiresAt;
+      }
+    }
+    if (nextAlarm !== null) await this.state.storage.setAlarm(nextAlarm);
   }
   remove(id){
     const c=this.clients.get(id);if(!c)return;
