@@ -78,7 +78,7 @@ export class SignalingHub {
     let nextAlarm = null;
     for (const [key, expiresAt] of entries) {
       if (now >= expiresAt) {
-        await this.state.storage.delete(key);
+        // Keep the expired timestamp as a tombstone so the code cannot be reused.
         const code = key.slice("room-expiry:".length);
         const room = this.rooms.get(code);
         if (room && room.size === 0) this.rooms.delete(code);
