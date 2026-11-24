@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: comms-o1-signaling
+    runtime: docker
+    plan: free
+    rootDir: server
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /
+    envVars:
+      - key: PORT
+        value: 8080
