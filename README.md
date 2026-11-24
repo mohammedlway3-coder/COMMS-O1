@@ -1,4 +1,5 @@
-##Mohammed:okay dokinallnIncare is that now you also have access to COMMS-O1... bruh my fingers hurt... but it is close to perfection... it even uses free servers from CloudFlare and turnix to work internationally... and yes this is private.
+##Mohammed:okay dokinallnIncare is that now you also have access to COMMS-O1... bruh my fingers hurt... but it is close to perfection... it even uses free servers from CloudFlare and turnix to work internationally... and yes this is private... also here is the code to join the testing group chat to see if COMMS-O1 works:
+FkP7qZWJjkUzc3PiplSNBiJaEwloBWLagyNGxJmQuuzmVHP9jQG0A8sjmyfJGATiUAK5QJZzibFNPwypRYKjPZ0CEEz7c7lx3DIbQd5SsHBbwF8aB7DOp6R4a4w6ABcI
 ## SORRY I TYPED HERE, JUST SO YOU KNOW I AM IN, AND IS THIS PRIVATE?
 
 # COMMS-O1
