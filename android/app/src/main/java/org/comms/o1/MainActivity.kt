@@ -50,7 +50,9 @@ class MainActivity : Activity() {
 
         // Do not expose native methods to remote content.
         webView.addJavascriptInterface(CommsBridge(this), "CommsNative")
-        WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
+        WebView.setWebContentsDebuggingEnabled(
+            (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        )
 
         setContentView(webView)
         if (savedInstanceState == null) {
