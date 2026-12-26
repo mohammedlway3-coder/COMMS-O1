@@ -61,7 +61,21 @@ From the repository root, run:
 
 The smoke tests require Node.js and a C++ compiler. They check syntax, expected client/server wiring, asset presence, and native payload-bound validation. They are not end-to-end networking tests.
 
-## 5. Rustite integration guidance
+## 5. Firebase identity integration
+
+The Android companion contains the first native Firebase identity handoff client. To enable it:
+
+1. In the existing Firebase project `rustite-8bfd9`, register a new Android app with package name `org.comms.o1`.
+2. Download that app's `google-services.json` and place it at `android/app/google-services.json`.
+3. Deploy the Rustite repository's Cloud Functions and Firestore rules for the exchange-code functions and `commsProfiles`.
+4. Open COMMS-O1 from Rustite Store while signed in with a verified Rustite account. Rustite passes a short-lived, single-use exchange code; COMMS-O1 redeems it and signs into Firebase with a custom token for the same UID.
+5. The app creates a minimal Firestore identity profile at `commsProfiles/{uid}`. The UI displays the account's display name and a short UID prefix.
+
+The Firebase config file contains public client configuration, not service-account credentials. Never add a service-account JSON, Admin SDK private key, or other server secret to this Android project. Until the Android app is registered and the backend is deployed, the UI remains in unlinked/standalone mode.
+
+This first step establishes shared account identity and a private profile record. Contact discovery, friend requests, conversation membership, persistent messages, notifications, and production end-to-end encryption are separate follow-up stages and are not claimed to work yet.
+
+## 6. Rustite integration guidance
 
 The Rustite project should be treated as the source of truth for the integrated app, Firebase configuration, and production feature status.
 
@@ -78,7 +92,7 @@ Recommended integration boundaries:
 
 Do not assume the old invitation-code flow, the original mesh topology, or the prototype's signaling deployment is the final Rustite architecture. Choose the simplest reliable design that fits the integrated product.
 
-## 6. Current prototype limitations
+## 7. Current prototype limitations
 
 The standalone prototype is experimental. Its documented limitations include:
 
@@ -89,10 +103,10 @@ The standalone prototype is experimental. Its documented limitations include:
 
 **Do not use this prototype for sensitive communications or treat it as a production-secure messenger.** A production Rustite communications release needs a separate security review, tested authorization rules, and end-to-end validation.
 
-## 7. Configuration and secrets
+## 8. Configuration and secrets
 
 Keep API tokens, TURN credentials, Firebase service-account keys, and other privileged secrets out of source control, client-side code, screenshots, and chat messages. Store server-side secrets in the appropriate deployment secret manager. The Android application must not contain privileged service credentials.
 
-## 8. Project status
+## 9. Project status
 
 COMMS-O1 is the communications foundation and historical prototype. Its integration into Rustite is an active architectural direction. For current implementation status, build instructions, Firebase schema, and release decisions, consult the Rustite repository and its project documentation.

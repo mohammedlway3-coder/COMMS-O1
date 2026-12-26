@@ -3,6 +3,11 @@ plugins {
     id 'org.jetbrains.kotlin.android'
 }
 
+// Apply Google Services only after registering org.comms.o1 in the shared Firebase project.
+if (file('google-services.json').exists()) {
+    apply plugin: 'com.google.gms.google-services'
+}
+
 def releaseKeystorePath = System.getenv('COMMS_RELEASE_KEYSTORE_PATH')
 
 android {
@@ -39,7 +44,6 @@ android {
 
     buildTypes {
         debug {
-            applicationIdSuffix '.debug'
             versionNameSuffix '-debug'
         }
         release {
@@ -49,4 +53,11 @@ android {
             }
         }
     }
+}
+
+dependencies {
+    implementation platform('com.google.firebase:firebase-bom:33.9.0')
+    implementation 'com.google.firebase:firebase-auth'
+    implementation 'com.google.firebase:firebase-functions'
+    implementation 'com.google.firebase:firebase-firestore'
 }

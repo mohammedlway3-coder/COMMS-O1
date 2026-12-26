@@ -1,12 +1,19 @@
 package org.comms.o1
 
 import android.app.Activity
+import android.content.Intent
+import android.util.Log
 import android.os.Build
 import android.os.Bundle
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import com.google.firebase.FirebaseApp
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.functions.FirebaseFunctions
 
 /**
  * Hosts the canonical web client from app assets.
@@ -17,6 +24,73 @@ import android.webkit.WebViewClient
 class MainActivity : Activity() {
     private lateinit var webView: WebView
     private val appAssetPrefix = "file:///android_asset/web/"
+
+    private val exchangeCodeExtra = "dev.rustite.browser.COMMS_O1_EXCHANGE_CODE"
+    private val componentIdExtra = "dev.rustite.browser.COMMS_O1_COMPONENT_ID"
+    private val componentId = "dev.rustite.comms-o1"
+
+    private fun consumeAccountHandoff(source: Intent?) {
+        val code = source?.getStringExtra(exchangeCodeExtra) ?: return
+        val suppliedComponent = source.getStringExtra(componentIdExtra)
+        source.removeExtra(exchangeCodeExtra)
+        source.removeExtra(componentIdExtra)
+        if (suppliedComponent != componentId || code.length !in 40..50) {
+            Log.w("COMMS-O1", "Rejected malformed Rustite account handoff.")
+            return
+        }
+        val app = FirebaseApp.initializeApp(this)
+        if (app == null) {
+            Log.w("COMMS-O1", "Firebase is not configured. Add google-services.json for org.comms.o1.")
+            return
+        }
+        val auth = FirebaseAuth.getInstance(app)
+        FirebaseFunctions.getInstance(app, "us-central1")
+            .getHttpsCallable("redeemCommsO1ExchangeCode")
+            .call(mapOf("code" to code, "componentId" to componentId))
+            .addOnSuccessListener { result ->
+                val payload = result.getData() as? Map<*, *>
+                val customToken = payload?.get("customToken") as? String
+                val returnedUid = payload?.get("uid") as? String
+                if (customToken.isNullOrBlank() || returnedUid.isNullOrBlank()) {
+                    Log.w("COMMS-O1", "Rustite identity handoff returned an invalid response.")
+                    return@addOnSuccessListener
+                }
+                auth.signInWithCustomToken(customToken)
+                    .addOnSuccessListener { signIn ->
+                        val user = signIn.user
+                        if (user == null || user.uid != returnedUid) {
+                            auth.signOut()
+                            Log.w("COMMS-O1", "Firebase UID did not match the redeemed Rustite identity.")
+                            return@addOnSuccessListener
+                        }
+                        ensureIdentityProfile(app, user.uid, user.displayName)
+                    }
+                    .addOnFailureListener { error ->
+                        Log.w("COMMS-O1", "Firebase custom-token sign-in failed.", error)
+                    }
+            }
+            .addOnFailureListener { error ->
+                Log.w("COMMS-O1", "Rustite identity handoff could not be redeemed.", error)
+            }
+    }
+
+    private fun ensureIdentityProfile(app: FirebaseApp, uid: String, displayName: String?) {
+        val ref = FirebaseFirestore.getInstance(app).collection("commsProfiles").document(uid)
+        ref.get().addOnSuccessListener { snapshot ->
+            if (!snapshot.exists()) {
+                val name = displayName?.trim()?.take(40)?.takeIf { it.isNotEmpty() } ?: "COMMS user"
+                ref.set(mapOf(
+                    "displayName" to name,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )).addOnFailureListener { error ->
+                    Log.w("COMMS-O1", "Could not create the Firestore identity profile.", error)
+                }
+            }
+        }.addOnFailureListener { error ->
+            Log.w("COMMS-O1", "Could not read the Firestore identity profile.", error)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -60,6 +134,13 @@ class MainActivity : Activity() {
         } else {
             webView.restoreState(savedInstanceState)
         }
+        consumeAccountHandoff(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        consumeAccountHandoff(intent)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

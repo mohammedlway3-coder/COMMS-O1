@@ -19,7 +19,7 @@ Current methods:
 - `CommsNative.getPlatformInfo(): string`
 - `CommsNative.getIntegrationStatus(): string`
 
-Both return JSON strings. Callers should parse defensively and handle missing methods or malformed responses. The bridge exposes no asynchronous callbacks and no mutating operations at this stage.
+Both return JSON strings. Callers should parse defensively and handle missing methods or malformed responses. getIdentityState() returns only Firebase configuration state, signed-in status, Firebase UID, display name, and email-verification state. It never returns ID tokens, refresh tokens, passwords, or other credentials.
 
 ## Security boundary
 
@@ -30,3 +30,12 @@ The WebView is intended to load only packaged local assets. External navigation 
 ## Planned extensions
 
 Microphone capture, notifications, media file selection, secure host account state and scoped authorization may be added only after their native permission and threat models are specified. They are not part of the current bridge.
+
+
+## Firebase identity handoff
+
+The Android host accepts the explicit Rustite Store extras dev.rustite.browser.COMMS_O1_EXCHANGE_CODE and dev.rustite.browser.COMMS_O1_COMPONENT_ID. It removes them from the Activity intent immediately, validates the component ID and code shape, redeems the one-time code through the Rustite Cloud Function, and signs into the same Firebase UID using the returned custom token. The raw code and custom token remain native-only.
+
+After sign-in, the app creates a minimal commsProfiles/{uid} Firestore document if one does not exist. The bundled JavaScript can read the safe identity summary through CommsNative.getIdentityState().
+
+Register Android package org.comms.o1 in the existing Firebase project and place its google-services.json in android/app/. The Google Services Gradle plugin is applied only when that file exists, allowing source/CI compilation before Firebase app registration. Do not place service-account credentials in the Android project.
