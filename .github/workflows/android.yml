@@ -59,7 +59,12 @@ jobs:
 
       - name: Accept Android SDK licenses
         shell: bash
-        run: yes | "$ANDROID_SDKMANAGER" --licenses
+        run: |
+          # sdkmanager exits successfully after accepting all licenses; yes may
+          # receive SIGPIPE when sdkmanager closes stdin, so disable pipefail
+          # for this pipeline while preserving sdkmanager's exit status.
+          set +o pipefail
+          yes | "$ANDROID_SDKMANAGER" --licenses
 
       - name: Install Android SDK platform
         shell: bash
