@@ -28,6 +28,7 @@ class MainActivity : Activity() {
     private val exchangeCodeExtra = "dev.rustite.browser.COMMS_O1_EXCHANGE_CODE"
     private val componentIdExtra = "dev.rustite.browser.COMMS_O1_COMPONENT_ID"
     private val componentId = "dev.rustite.comms-o1"
+    private val IDENTITY_WORKER_URL = "https://comms-o1-signaling.mohammedlway3.workers.dev"
 
     private fun consumeAccountHandoff(source: Intent?) {
         val code = source?.getStringExtra(exchangeCodeExtra) ?: return
@@ -44,33 +45,59 @@ class MainActivity : Activity() {
             return
         }
         val auth = FirebaseAuth.getInstance(app)
-        FirebaseFunctions.getInstance(app, "us-central1")
-            .getHttpsCallable("redeemCommsO1ExchangeCode")
-            .call(mapOf("code" to code, "componentId" to componentId))
-            .addOnSuccessListener { result ->
-                val payload = result.getData() as? Map<*, *>
-                val customToken = payload?.get("customToken") as? String
-                val returnedUid = payload?.get("uid") as? String
-                if (customToken.isNullOrBlank() || returnedUid.isNullOrBlank()) {
-                    Log.w("COMMS-O1", "Rustite identity handoff returned an invalid response.")
+        auth.currentUser?.getIdToken(false)
+            ?.addOnSuccessListener { tokenResult ->
+                val idToken = tokenResult.token
+                if (idToken.isNullOrBlank()) {
+                    Log.w("COMMS-O1", "Rustite Firebase session did not provide an ID token.")
                     return@addOnSuccessListener
                 }
-                auth.signInWithCustomToken(customToken)
-                    .addOnSuccessListener { signIn ->
-                        val user = signIn.user
-                        if (user == null || user.uid != returnedUid) {
-                            auth.signOut()
-                            Log.w("COMMS-O1", "Firebase UID did not match the redeemed Rustite identity.")
-                            return@addOnSuccessListener
+                Thread {
+                    try {
+                        val connection = (java.net.URL(IDENTITY_WORKER_URL + "/identity/redeem").openConnection() as java.net.HttpURLConnection).apply {
+                            requestMethod = "POST"
+                            connectTimeout = 15000
+                            readTimeout = 15000
+                            doOutput = true
+                            setRequestProperty("Content-Type", "application/json")
+                            setRequestProperty("Accept", "application/json")
                         }
-                        ensureIdentityProfile(app, user.uid, user.displayName)
+                        val payload = org.json.JSONObject()
+                            .put("code", code)
+                            .put("componentId", componentId)
+                            .toString()
+                        connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+                        val responseCode = connection.responseCode
+                        val responseText = (if (responseCode in 200..299) connection.inputStream else connection.errorStream)
+                            ?.bufferedReader()?.use { it.readText() } ?: ""
+                        connection.disconnect()
+                        if (responseCode !in 200..299) throw IllegalStateException("Identity exchange rejected (HTTP $responseCode)")
+                        val response = org.json.JSONObject(responseText)
+                        val customToken = response.optString("customToken")
+                        val returnedUid = response.optString("uid")
+                        if (customToken.isBlank() || returnedUid.isBlank()) throw IllegalStateException("Invalid identity response")
+                        runOnUiThread {
+                            auth.signInWithCustomToken(customToken)
+                                .addOnSuccessListener { signIn ->
+                                    val user = signIn.user
+                                    if (user == null || user.uid != returnedUid) {
+                                        auth.signOut()
+                                        Log.w("COMMS-O1", "Firebase UID did not match the redeemed Rustite identity.")
+                                        return@addOnSuccessListener
+                                    }
+                                    ensureIdentityProfile(app, user.uid, user.displayName)
+                                }
+                                .addOnFailureListener { error ->
+                                    Log.w("COMMS-O1", "Firebase custom-token sign-in failed.", error)
+                                }
+                        }
+                    } catch (error: Exception) {
+                        Log.w("COMMS-O1", "Cloudflare identity handoff could not be redeemed.", error)
                     }
-                    .addOnFailureListener { error ->
-                        Log.w("COMMS-O1", "Firebase custom-token sign-in failed.", error)
-                    }
+                }.start()
             }
-            .addOnFailureListener { error ->
-                Log.w("COMMS-O1", "Rustite identity handoff could not be redeemed.", error)
+            ?.addOnFailureListener { error ->
+                Log.w("COMMS-O1", "Could not obtain the Rustite Firebase session.", error)
             }
     }
 
