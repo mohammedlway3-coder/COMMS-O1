@@ -47,6 +47,8 @@ export class SignalingHub {
         const hash = await this.sha256(code);
         const expiresAt = now + 90_000;
         await this.state.storage.put("identity-exchange:" + hash, {uid:user.localId, componentId, expiresAt});
+        const alarm = await this.state.storage.getAlarm();
+        if (alarm === null || expiresAt < alarm) await this.state.storage.setAlarm(expiresAt);
         return Response.json({code, componentId, expiresAt}, {headers:cors});
       }
       if (path === "/identity/redeem") {
@@ -154,14 +156,22 @@ export class SignalingHub {
   }
   async alarm() {
     const now = Date.now();
-    const entries = await this.state.storage.list({prefix:"room-expiry:"});
     let nextAlarm = null;
-    for (const [key, expiresAt] of entries) {
+    const roomEntries = await this.state.storage.list({prefix:"room-expiry:"});
+    for (const [key, expiresAt] of roomEntries) {
       if (now >= expiresAt) {
         const code = key.slice("room-expiry:".length);
         const room = this.rooms.get(code);
         if (room && room.size === 0) this.rooms.delete(code);
       } else if (nextAlarm === null || expiresAt < nextAlarm) nextAlarm = expiresAt;
+    }
+    const exchangeEntries = await this.state.storage.list({prefix:"identity-exchange:"});
+    for (const [key, record] of exchangeEntries) {
+      if (!record || now >= record.expiresAt) {
+        await this.state.storage.delete(key);
+      } else if (nextAlarm === null || record.expiresAt < nextAlarm) {
+        nextAlarm = record.expiresAt;
+      }
     }
     if (nextAlarm !== null) await this.state.storage.setAlarm(nextAlarm);
   }
