@@ -1,0 +1,41 @@
+{
+  "android": {
+    "packageName": "org.comms.o1",
+    "signingCertificateSha256": "3daa1b9c6c8129b360c4703a8abf5343a4f3e36f9a3449980f0903f07a3cea85",
+    "versionCode": 2
+  },
+  "artifacts": {
+    "full": {
+      "sha256": "1d68428d80eba6b57e2bf340652f327549d6494e71e4189e9e01cc6e0fce26d7",
+      "sizeBytes": 637434,
+      "url": "https://github.com/mohammedlway3-coder/COMMS-O1/releases/download/comms-o1-v0.2.0/comms-o1.apk"
+    }
+  },
+  "capabilities": [
+    "messaging.experimental",
+    "webrtc.experimental"
+  ],
+  "compatibility": {
+    "maxRustiteVersionCode": null,
+    "minAndroidApi": 26,
+    "minRustiteVersionCode": 536
+  },
+  "componentType": "android_app",
+  "description": "Experimental messaging companion using a WebView and WebRTC prototype. Network reliability and features remain under active development.",
+  "id": "dev.rustite.comms-o1",
+  "name": "COMMS-O1",
+  "permissions": [
+    "network"
+  ],
+  "publisher": {
+    "displayName": "Rustite",
+    "id": "mohammedlway3-coder"
+  },
+  "schemaVersion": 1,
+  "signature": {
+    "algorithm": "Ed25519",
+    "keyId": "rustite-component-2026-01",
+    "value": "byEtUYbIr08tTypqMFrCdHNAG/sm6C0EBcM2EIUztcd4T79Byjz9ivpOsNBu1l06GCm8Y4cNsgGJxrMripQdAQ=="
+  },
+  "version": "0.2.0"
+}

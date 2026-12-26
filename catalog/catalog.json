@@ -1,0 +1,17 @@
+{
+  "components": [
+    {
+      "id": "dev.rustite.comms-o1",
+      "manifestSha256": "24024750d735ac9d59d773a97d0d2d76fd227c7550f08e83bf12ca48cd3984e5",
+      "manifestUrl": "https://raw.githubusercontent.com/mohammedlway3-coder/COMMS-O1/main/catalog/comms-o1/manifest.json",
+      "name": "COMMS-O1",
+      "version": "0.2.0"
+    }
+  ],
+  "schemaVersion": 1,
+  "signature": {
+    "algorithm": "Ed25519",
+    "keyId": "rustite-component-2026-01",
+    "value": "402G1TcbhRl+PF58ebUqH8/u1DOKDZZIlhHndI1utEIVJEqiL7Vtywbed5FQPMZbhRC0JzTKtYekD6ND5HQeCg=="
+  }
+}
