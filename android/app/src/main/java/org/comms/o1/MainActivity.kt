@@ -5,10 +5,8 @@ import android.os.Build
 import android.os.Bundle
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
-import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.widget.Toast
 
 /**
  * Hosts the canonical web client from app assets.
@@ -47,19 +45,14 @@ class MainActivity : Activity() {
                 return !url.startsWith(appAssetPrefix)
             }
 
-            override fun onReceivedHttpError(
-                view: WebView,
-                request: WebResourceRequest,
-                errorResponse: WebResourceResponse
-            ) {
-                super.onReceivedHttpError(view, request, errorResponse)
-            }
         }
         webView.webChromeClient = WebChromeClient()
 
         // Do not expose native methods to remote content.
         webView.addJavascriptInterface(CommsBridge(this), "CommsNative")
-        WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
+        WebView.setWebContentsDebuggingEnabled(
+            (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        )
 
         setContentView(webView)
         if (savedInstanceState == null) {
