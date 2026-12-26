@@ -97,21 +97,24 @@ jobs:
 
       - name: Prepare signed component manifest and catalog
         env:
-          VERSION_NAME: ${GITHUB_REF_NAME#comms-o1-v}
           APK_SHA256: ${{ steps.apk.outputs.apk_sha256 }}
           APK_SIZE: ${{ steps.apk.outputs.apk_size }}
           CERT_SHA256: ${{ steps.apk.outputs.cert_sha256 }}
-          COMPONENT_SIGNING_KEY_PATH: ${{ env.COMPONENT_SIGNING_KEY_PATH }}
         run: |
-          python3 scripts/publish_component_metadata.py \
-            --version "$VERSION_NAME" \
-            --version-code 2 \
-            --apk-url "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/comms-o1.apk" \
-            --apk-sha256 "$APK_SHA256" \
-            --apk-size "$APK_SIZE" \
-            --certificate-sha256 "$CERT_SHA256" \
-            --signing-key "$COMPONENT_SIGNING_KEY_PATH" \
-            --output catalog
+          VERSION_NAME="${GITHUB_REF_NAME#comms-o1-v}"
+          GRADLE_VERSION_NAME="$(sed -n "s/.*versionName '\\([^']*\\)'.*/\\1/p" android/app/build.gradle)"
+          VERSION_CODE="$(sed -n 's/.*versionCode \\([0-9][0-9]*\\).*/\\1/p' android/app/build.gradle)"
+          test "$VERSION_NAME" = "$GRADLE_VERSION_NAME"
+          test -n "$VERSION_CODE"
+          python3 scripts/publish_component_metadata.py \\
+            --version "$VERSION_NAME" \\
+            --version-code "$VERSION_CODE" \\
+            --apk-url "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/comms-o1.apk" \\
+            --apk-sha256 "$APK_SHA256" \\
+            --apk-size "$APK_SIZE" \\
+            --certificate-sha256 "$CERT_SHA256" \\
+            --signing-key "$RUNNER_TEMP/comms-keys/component-signing-key.pem" \\
+            --output "$RUNNER_TEMP/generated-catalog"
 
       - name: Publish immutable APK release
         uses: softprops/action-gh-release@v2
