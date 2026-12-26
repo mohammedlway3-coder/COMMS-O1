@@ -1,15 +1,101 @@
-// COMMS-O1 Cloudflare Worker signaling hub. Signaling only; chat payloads stay peer-to-peer.
+// COMMS-O1 Cloudflare Worker: signaling, TURN credentials, and Firebase identity handoff.
 export class SignalingHub {
-  constructor(state) { this.state = state; this.rooms = new Map(); this.clients = new Map(); this.turnRequests = new Map(); }
-  async fetch(request) {
+  constructor(state) { this.state = state; this.rooms = new Map(); this.clients = new Map(); this.turnRequests = new Map(); this.identityRequests = new Map(); }
+  async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname === "/turn-credentials") return this.turnCredentials(request);
-    if (request.headers.get("Upgrade") !== "websocket") return new Response("COMMS-O1 Cloudflare signaling hub", {status:200});
+    if (url.pathname === "/identity/create" || url.pathname === "/identity/redeem") {
+      return this.identityEndpoint(request, env, url.pathname);
+    }
+    if (request.headers.get("Upgrade") !== "websocket") return new Response("COMMS-O1 Cloudflare hub", {status:200});
     const pair = new WebSocketPair(); const client=pair[0], ws=pair[1]; ws.accept();
     const id=crypto.randomUUID(); this.clients.set(id,{ws,room:null});
     ws.addEventListener("message", event => { Promise.resolve().then(() => this.handle(id, JSON.parse(event.data))).catch(() => { try { ws.close(1003, "Invalid message"); } catch {} }); });
     ws.addEventListener("close",()=>this.remove(id)); ws.addEventListener("error",()=>this.remove(id));
     return new Response(null,{status:101,webSocket:client});
+  }
+  async identityEndpoint(request, env, path) {
+    const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "POST, OPTIONS", "Access-Control-Allow-Headers": "Authorization, Content-Type", "Cache-Control": "no-store", "Pragma": "no-cache" };
+    if (request.method === "OPTIONS") return new Response(null, {status:204, headers:cors});
+    if (request.method !== "POST") return Response.json({error:"POST required"}, {status:405,headers:cors});
+    if (Number(request.headers.get("Content-Length") || 0) > 8192) return Response.json({error:"Request too large"}, {status:413,headers:cors});
+    const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+    const now = Date.now();
+    const recent = (this.identityRequests.get(ip) || []).filter(t => now-t < 60000);
+    if (recent.length >= 12) return Response.json({error:"Too many identity requests"}, {status:429,headers:cors});
+    recent.push(now); this.identityRequests.set(ip,recent);
+    try {
+      const body = await request.json();
+      if (path === "/identity/create") {
+        const auth = request.headers.get("Authorization") || "";
+        const idToken = auth.startsWith("Bearer ") ? auth.slice(7) : "";
+        if (!idToken || idToken.length > 5000) return Response.json({error:"Firebase sign-in required"}, {status:401,headers:cors});
+        if (!env.FIREBASE_WEB_API_KEY || !env.FIREBASE_PROJECT_ID) throw new Error("Firebase Worker configuration is incomplete");
+        const lookup = await fetch("https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=" + encodeURIComponent(env.FIREBASE_WEB_API_KEY), {
+          method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({idToken}), signal:AbortSignal.timeout(10000)
+        });
+        if (!lookup.ok) return Response.json({error:"Firebase session could not be verified"}, {status:401,headers:cors});
+        const account = await lookup.json();
+        const user = account.users?.[0];
+        if (!user || user.disabled || user.emailVerified !== true || typeof user.localId !== "string") {
+          return Response.json({error:"A verified, active Rustite account is required"}, {status:403,headers:cors});
+        }
+        const componentId = body.componentId;
+        if (componentId !== "dev.rustite.comms-o1") return Response.json({error:"Unrecognized component"}, {status:400,headers:cors});
+        const raw = new Uint8Array(32); crypto.getRandomValues(raw);
+        const code = this.base64url(raw);
+        const hash = await this.sha256(code);
+        const expiresAt = now + 90_000;
+        await this.state.storage.put("identity-exchange:" + hash, {uid:user.localId, componentId, expiresAt});
+        return Response.json({code, componentId, expiresAt}, {headers:cors});
+      }
+      if (path === "/identity/redeem") {
+        const code = body.code;
+        if (typeof code !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(code) || body.componentId !== "dev.rustite.comms-o1") {
+          return Response.json({error:"Invalid exchange request"}, {status:400,headers:cors});
+        }
+        const hash = await this.sha256(code);
+        const recordKey = "identity-exchange:" + hash;
+        const record = await this.state.storage.transaction(async txn => {
+          const saved = await txn.get(recordKey);
+          if (!saved || saved.expiresAt <= Date.now() || saved.componentId !== body.componentId) return null;
+          await txn.delete(recordKey);
+          return saved;
+        });
+        if (!record) return Response.json({error:"Exchange code is invalid, expired, or already used"}, {status:401,headers:cors});
+        const customToken = await this.createFirebaseCustomToken(record.uid, record.componentId, env);
+        return Response.json({customToken, uid:record.uid}, {headers:cors});
+      }
+      return Response.json({error:"Not found"}, {status:404,headers:cors});
+    } catch (error) {
+      return Response.json({error:"Identity service unavailable"}, {status:503,headers:cors});
+    }
+  }
+  async createFirebaseCustomToken(uid, componentId, env) {
+    if (!env.FIREBASE_SERVICE_ACCOUNT_JSON || !env.FIREBASE_PROJECT_ID) throw new Error("Firebase signing secret is not configured");
+    const account = JSON.parse(env.FIREBASE_SERVICE_ACCOUNT_JSON);
+    if (account.project_id !== env.FIREBASE_PROJECT_ID || !account.client_email || !account.private_key) throw new Error("Firebase service account configuration mismatch");
+    const now = Math.floor(Date.now()/1000);
+    const header = this.base64url(new TextEncoder().encode(JSON.stringify({alg:"RS256",typ:"JWT"})));
+    const payload = this.base64url(new TextEncoder().encode(JSON.stringify({
+      iss:account.client_email, sub:account.client_email,
+      aud:"https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit",
+      iat:now, exp:now+3600, uid, claims:{componentId}
+    })));
+    const unsigned = header + "." + payload;
+    const pem = account.private_key.replace(/\\n/g,"\n").replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g,"");
+    const binary = Uint8Array.from(atob(pem), c => c.charCodeAt(0));
+    const key = await crypto.subtle.importKey("pkcs8", binary, {name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"}, false, ["sign"]);
+    const signature = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(unsigned));
+    return unsigned + "." + this.base64url(new Uint8Array(signature));
+  }
+  base64url(bytes) {
+    let binary = ""; for (const byte of bytes) binary += String.fromCharCode(byte);
+    return btoa(binary).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+  }
+  async sha256(value) {
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+    return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2,"0")).join("");
   }
   async turnCredentials(request) {
     const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "POST, OPTIONS", "Access-Control-Allow-Headers": "Content-Type", "Cache-Control": "no-store" };
@@ -27,13 +113,7 @@ export class SignalingHub {
     try {
       const headers = { "Authorization": "Bearer " + apiToken, "Content-Type": "application/json", "Accept": "application/json" };
       if (ip) headers["X-TURN-CLIENT-IP"] = ip;
-      const upstream = await fetch("https://turnix.io/api/v1/credentials/ice", {
-        method: "POST",
-        headers,
-        body: JSON.stringify({ ttl: 3600 }),
-        signal: AbortSignal.timeout(10000),
-        cf: { cacheTtl: 0 }
-      });
+      const upstream = await fetch("https://turnix.io/api/v1/credentials/ice", {method:"POST",headers,body:JSON.stringify({ttl:3600}),signal:AbortSignal.timeout(10000),cf:{cacheTtl:0}});
       const result = await upstream.json();
       if (!upstream.ok) {
         const message = upstream.status === 429 ? "TURN provider usage limit reached" : upstream.status === 401 ? "TURN provider token is invalid" : "TURN provider could not issue credentials";
@@ -78,13 +158,10 @@ export class SignalingHub {
     let nextAlarm = null;
     for (const [key, expiresAt] of entries) {
       if (now >= expiresAt) {
-        // Keep the expired timestamp as a tombstone so the code cannot be reused.
         const code = key.slice("room-expiry:".length);
         const room = this.rooms.get(code);
         if (room && room.size === 0) this.rooms.delete(code);
-      } else if (nextAlarm === null || expiresAt < nextAlarm) {
-        nextAlarm = expiresAt;
-      }
+      } else if (nextAlarm === null || expiresAt < nextAlarm) nextAlarm = expiresAt;
     }
     if (nextAlarm !== null) await this.state.storage.setAlarm(nextAlarm);
   }
@@ -101,5 +178,5 @@ export default { async fetch(request,env){
     headers.set("X-Internal-Turnix-Token", env.TURNIX_API_TOKEN || "");
     request = new Request(request, { headers });
   }
-  return env.HUB.get(id).fetch(request);
+  return env.HUB.get(id).fetch(request,env);
 } };
