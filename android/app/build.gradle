@@ -3,6 +3,8 @@ plugins {
     id 'org.jetbrains.kotlin.android'
 }
 
+def releaseKeystorePath = System.getenv('COMMS_RELEASE_KEYSTORE_PATH')
+
 android {
     namespace 'org.comms.o1'
     compileSdk 35
@@ -13,6 +15,17 @@ android {
         targetSdk 35
         versionCode 2
         versionName '0.2.0'
+    }
+
+    if (releaseKeystorePath != null && !releaseKeystorePath.isBlank()) {
+        signingConfigs {
+            release {
+                storeFile file(releaseKeystorePath)
+                storePassword System.getenv('COMMS_RELEASE_STORE_PASSWORD')
+                keyAlias System.getenv('COMMS_RELEASE_KEY_ALIAS')
+                keyPassword System.getenv('COMMS_RELEASE_KEY_PASSWORD')
+            }
+        }
     }
 
     compileOptions {
@@ -31,8 +44,9 @@ android {
         }
         release {
             minifyEnabled false
-            // Release signing must be configured by the release environment.
-            // Never commit signing keys or passwords.
+            if (releaseKeystorePath != null && !releaseKeystorePath.isBlank()) {
+                signingConfig signingConfigs.release
+            }
         }
     }
 }

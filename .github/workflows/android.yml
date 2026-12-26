@@ -77,6 +77,9 @@ jobs:
       - name: Run repository smoke tests
         run: sh ./tests/run.sh
 
+      - name: Test signed component metadata generation
+        run: python3 tests/test_component_metadata.py
+
       - name: Assemble debug APK
         run: gradle -p android --no-daemon assembleDebug
 
