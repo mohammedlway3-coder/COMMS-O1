@@ -48,7 +48,7 @@ class MainActivity : Activity() {
             .getHttpsCallable("redeemCommsO1ExchangeCode")
             .call(mapOf("code" to code, "componentId" to componentId))
             .addOnSuccessListener { result ->
-                val payload = result.data as? Map<*, *>
+                val payload = result.getData() as? Map<*, *>
                 val customToken = payload?.get("customToken") as? String
                 val returnedUid = payload?.get("uid") as? String
                 if (customToken.isNullOrBlank() || returnedUid.isNullOrBlank()) {
