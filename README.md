@@ -1,22 +1,98 @@
-##Mohammed:okay dokinallnIncare is that now you also have access to COMMS-O1... bruh my fingers hurt... but it is close to perfection... it even uses free servers from CloudFlare and turnix to work internationally... and yes this is private... also here is the code to join the testing group chat to see if COMMS-O1 works:
-FkP7qZWJjkUzc3PiplSNBiJaEwloBWLagyNGxJmQuuzmVHP9jQG0A8sjmyfJGATiUAK5QJZzibFNPwypRYKjPZ0CEEz7c7lx3DIbQd5SsHBbwF8aB7DOp6R4a4w6ABcI
-## SORRY I TYPED HERE, JUST SO YOU KNOW I AM IN, AND IS THIS PRIVATE?
-
 # COMMS-O1
 
-Experimental tablet/phone source project for a private 2–10-person circle.
+**COMMS-O1 is the communications component being integrated into Rustite**, a multi-purpose application that already has a Firebase account system and Cloud Firestore cloud-sync infrastructure.
 
-## Run on tablet with an Android IDE
-Open/import the `android/` folder as a Gradle Android project in an Android IDE that supports Gradle and Kotlin (for example Android Studio or a compatible tablet IDE). Allow Gradle sync, then run the app on a device/emulator. This is source-code project execution, not a prebuilt APK. The app embeds the web UI in a WebView.
+This repository contains the earlier standalone COMMS-O1 prototype and its networking experiments. The goal of this README is to give contributors (including work happening in a separate Rustite project) a reliable description of what COMMS-O1 is, what the prototype currently contains, and what the Rustite integration is intended to become.
 
-## Browser preview
-Open `web/index.html` from a browser. The signaling URL must be configured as `wss://` in the UI. Browser file:// clipboard features may be limited.
+> **Important:** The Firebase-backed account integration and the richer messaging features described below are integration goals, not claims that they are already implemented in this repository. Check the current Rustite repository for the active integration code and implementation status.
 
-## Networking
-WebRTC data-channel mesh plus signaling service. Server in `server/` exchanges connection negotiation only. Deploy behind TLS/WSS and configure TURN for difficult network paths. The signaling service is not deployed here. Direct connections and multi-device group mesh have not been end-to-end tested. Message/file encryption, file transfers, persistence and identity verification are not implemented. **Do not use this prototype for sensitive communications.**
+## 1. Product direction
 
-## Tests
-Run `./tests/run.sh` from repository root in a Linux/macOS shell with Node.js and a C++ compiler installed. The smoke tests check syntax, expected client/server wiring, asset presence, and native payload-bound validation. These are not full networking tests.
+COMMS-O1 is evolving from a small private-circle peer-to-peer chat experiment into Rustite's communications system.
 
-## Android project
-`android/` is a Gradle/Kotlin source project. A Gradle wrapper is not currently included; use an IDE-installed Gradle or add wrapper files through the IDE.
+The Rustite integration is intended to use Rustite's existing identity infrastructure instead of requiring users to exchange long, manually generated invitation codes:
+
+- **Firebase Authentication** provides the signed-in user's identity.
+- **Cloud Firestore** can coordinate user profiles, contact requests, conversation metadata, message records, and synchronization, subject to the final data model and security rules.
+- **Firebase Storage** is a suitable place to store larger media attachments such as compressed voice-message files.
+- **WebRTC** remains an option for direct, real-time peer-to-peer communication where it is useful.
+- A signaling service and, where needed, TURN relay infrastructure can assist WebRTC connection establishment.
+
+The intended user experience may include account-based contact discovery, friend requests, one-to-one and group conversations, synchronized message history, voice messages, attachments, presence, typing indicators, and notifications. These features should be treated as planned integration capabilities until implemented and tested.
+
+## 2. Original COMMS-O1 networking design
+
+The original prototype was built around a WebRTC mesh:
+
+1. A signaling service exchanges connection setup information between participants.
+2. WebRTC data channels carry peer-to-peer messages after connections are established.
+3. TURN can relay WebRTC traffic when a direct network path cannot be established.
+
+The earlier deployment used a Cloudflare Worker signaling endpoint and explored TURN credentials from Turnix. Signaling is not the same as message transport: the signaling service helps peers establish a connection; it is not automatically the storage location for chat content. TURN relays traffic when required.
+
+The standalone prototype also experimented with private-circle invitation codes and a 48-hour validity period beginning when a code was first used. This is legacy prototype behavior, not the intended primary identity or contact-discovery mechanism for Rustite.
+
+## 3. Repository layout
+
+- `android/` — Gradle/Kotlin Android source project. The current project embeds the web interface in a WebView.
+- `web/` — Browser-based client, including `web/index.html`.
+- `server/` — Signaling-service source.
+- `tests/` — Lightweight smoke tests.
+
+The Android project is source code, not a prebuilt APK. A Gradle wrapper may need to be added or generated by the Android build environment.
+
+## 4. Running the prototype
+
+### Browser preview
+
+Open `web/index.html` in a browser. Configure the signaling endpoint as a secure WebSocket URL (`wss://`) in the UI. Some browser features, such as clipboard access, may be restricted when opened using `file://`.
+
+### Android source project
+
+Open/import the `android/` directory as a Gradle Android project in Android Studio or another compatible IDE. Allow Gradle synchronization, then run it on a device or emulator. The current Android client hosts the web UI in a WebView.
+
+### Tests
+
+From the repository root, run:
+
+```sh
+./tests/run.sh
+```
+
+The smoke tests require Node.js and a C++ compiler. They check syntax, expected client/server wiring, asset presence, and native payload-bound validation. They are not end-to-end networking tests.
+
+## 5. Rustite integration guidance
+
+The Rustite project should be treated as the source of truth for the integrated app, Firebase configuration, and production feature status.
+
+Recommended integration boundaries:
+
+- **Identity:** Use the authenticated Firebase UID as the stable account identifier. Do not trust a client-supplied UID by itself; verify authentication on trusted backend operations.
+- **Profiles and discovery:** Keep public profile fields separate from private account data. Define exactly which fields can be queried by other users.
+- **Contacts and conversations:** Model friend requests, memberships, and conversation participants explicitly. Enforce access through Firestore Security Rules and/or trusted backend code.
+- **Messages:** Choose a clear persistence model, ordering strategy, pagination approach, and deletion policy before shipping synchronized chat history.
+- **Voice messages and files:** Encode audio efficiently (Opus is a candidate), upload media to object storage, and store only the metadata and authorized storage reference in Firestore. Validate file size, type, ownership, and access.
+- **Realtime communication:** Use Firestore listeners for synchronized application state where appropriate. Use WebRTC only where direct low-latency peer communication provides a real benefit; it is not required for every messaging feature.
+- **Notifications:** Use a trusted server-side flow for push notifications. Never expose service-account credentials or privileged server keys in the Android app.
+- **Security:** Apply least-privilege database/storage rules, validate membership on every operation, and avoid placing private message content or credentials in logs.
+
+Do not assume the old invitation-code flow, the original mesh topology, or the prototype's signaling deployment is the final Rustite architecture. Choose the simplest reliable design that fits the integrated product.
+
+## 6. Current prototype limitations
+
+The standalone prototype is experimental. Its documented limitations include:
+
+- Direct connections and multi-device group mesh have not been fully end-to-end tested.
+- Message/file encryption, file transfers, persistence, and identity verification are not implemented in this standalone prototype.
+- Smoke tests do not prove real-world connectivity or security.
+- Restrictive networks, NAT behavior, and relay availability can affect WebRTC connectivity.
+
+**Do not use this prototype for sensitive communications or treat it as a production-secure messenger.** A production Rustite communications release needs a separate security review, tested authorization rules, and end-to-end validation.
+
+## 7. Configuration and secrets
+
+Keep API tokens, TURN credentials, Firebase service-account keys, and other privileged secrets out of source control, client-side code, screenshots, and chat messages. Store server-side secrets in the appropriate deployment secret manager. The Android application must not contain privileged service credentials.
+
+## 8. Project status
+
+COMMS-O1 is the communications foundation and historical prototype. Its integration into Rustite is an active architectural direction. For current implementation status, build instructions, Firebase schema, and release decisions, consult the Rustite repository and its project documentation.
