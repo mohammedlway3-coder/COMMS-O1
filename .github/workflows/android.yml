@@ -75,7 +75,7 @@ jobs:
             "platform-tools"
 
       - name: Run repository smoke tests
-        run: ./tests/run.sh
+        run: sh ./tests/run.sh
 
       - name: Assemble debug APK
         run: gradle -p android --no-daemon assembleDebug
