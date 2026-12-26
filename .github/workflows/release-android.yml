@@ -131,10 +131,8 @@ jobs:
           git fetch origin main
           git checkout -B component-catalog-update origin/main
           mkdir -p catalog/comms-o1
-          cp catalog/catalog.json catalog/catalog.json.tmp
-          cp catalog/comms-o1/manifest.json catalog/comms-o1/manifest.json.tmp
-          mv catalog/catalog.json.tmp catalog/catalog.json
-          mv catalog/comms-o1/manifest.json.tmp catalog/comms-o1/manifest.json
+          cp "$RUNNER_TEMP/generated-catalog/catalog.json" catalog/catalog.json
+          cp "$RUNNER_TEMP/generated-catalog/comms-o1/manifest.json" catalog/comms-o1/manifest.json
           git add catalog/catalog.json catalog/comms-o1/manifest.json
           git commit -m "Publish signed COMMS-O1 component metadata"
           git push origin HEAD:main
