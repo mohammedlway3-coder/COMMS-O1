@@ -51,6 +51,9 @@ jobs:
       - name: Run prototype smoke tests
         run: sh ./tests/run.sh
 
+      - name: Test signed component metadata generation
+        run: python3 tests/test_component_metadata.py
+
       - name: Restore protected release keys
         env:
           KEYSTORE_B64: ${{ secrets.COMMS_RELEASE_KEYSTORE_BASE64 }}
