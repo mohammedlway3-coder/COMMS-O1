@@ -11,6 +11,7 @@ import hashlib
 import json
 import os
 import subprocess
+import tempfile
 from pathlib import Path
 
 KEY_ID = "rustite-component-2026-01"
@@ -22,11 +23,17 @@ def canonical(value):
     return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
 
 def sign(data, key_path):
-    result = subprocess.run(
-        ["openssl", "pkeyutl", "-sign", "-rawin", "-inkey", str(key_path)],
-        input=data, check=True, stdout=subprocess.PIPE
-    )
-    return base64.b64encode(result.stdout).decode("ascii")
+    # OpenSSL's Ed25519 one-shot operation needs a seekable input file.
+    with tempfile.TemporaryDirectory() as temporary:
+        source = Path(temporary) / "message.bin"
+        signature = Path(temporary) / "signature.bin"
+        source.write_bytes(data)
+        subprocess.run(
+            ["openssl", "pkeyutl", "-sign", "-rawin", "-inkey", str(key_path),
+             "-in", str(source), "-out", str(signature)],
+            check=True
+        )
+        return base64.b64encode(signature.read_bytes()).decode("ascii")
 
 def write_signed(document, key_path, destination):
     signature = sign(canonical(document), key_path)
