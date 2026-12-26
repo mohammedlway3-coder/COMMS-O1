@@ -45,60 +45,49 @@ class MainActivity : Activity() {
             return
         }
         val auth = FirebaseAuth.getInstance(app)
-        auth.currentUser?.getIdToken(false)
-            ?.addOnSuccessListener { tokenResult ->
-                val idToken = tokenResult.token
-                if (idToken.isNullOrBlank()) {
-                    Log.w("COMMS-O1", "Rustite Firebase session did not provide an ID token.")
-                    return@addOnSuccessListener
+        Thread {
+            try {
+                val connection = (java.net.URL(IDENTITY_WORKER_URL + "/identity/redeem").openConnection() as java.net.HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 15000
+                    readTimeout = 15000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json")
+                    setRequestProperty("Accept", "application/json")
                 }
-                Thread {
-                    try {
-                        val connection = (java.net.URL(IDENTITY_WORKER_URL + "/identity/redeem").openConnection() as java.net.HttpURLConnection).apply {
-                            requestMethod = "POST"
-                            connectTimeout = 15000
-                            readTimeout = 15000
-                            doOutput = true
-                            setRequestProperty("Content-Type", "application/json")
-                            setRequestProperty("Accept", "application/json")
+                val payload = org.json.JSONObject()
+                    .put("code", code)
+                    .put("componentId", componentId)
+                    .toString()
+                connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+                val responseCode = connection.responseCode
+                val responseText = (if (responseCode in 200..299) connection.inputStream else connection.errorStream)
+                    ?.bufferedReader()?.use { it.readText() } ?: ""
+                connection.disconnect()
+                if (responseCode !in 200..299) throw IllegalStateException("Identity exchange rejected (HTTP $responseCode)")
+                val response = org.json.JSONObject(responseText)
+                val customToken = response.optString("customToken")
+                val returnedUid = response.optString("uid")
+                if (customToken.isBlank() || returnedUid.isBlank()) throw IllegalStateException("Invalid identity response")
+                runOnUiThread {
+                    auth.signInWithCustomToken(customToken)
+                        .addOnSuccessListener { signIn ->
+                            val user = signIn.user
+                            if (user == null || user.uid != returnedUid) {
+                                auth.signOut()
+                                Log.w("COMMS-O1", "Firebase UID did not match the redeemed Rustite identity.")
+                                return@addOnSuccessListener
+                            }
+                            ensureIdentityProfile(app, user.uid, user.displayName)
                         }
-                        val payload = org.json.JSONObject()
-                            .put("code", code)
-                            .put("componentId", componentId)
-                            .toString()
-                        connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
-                        val responseCode = connection.responseCode
-                        val responseText = (if (responseCode in 200..299) connection.inputStream else connection.errorStream)
-                            ?.bufferedReader()?.use { it.readText() } ?: ""
-                        connection.disconnect()
-                        if (responseCode !in 200..299) throw IllegalStateException("Identity exchange rejected (HTTP $responseCode)")
-                        val response = org.json.JSONObject(responseText)
-                        val customToken = response.optString("customToken")
-                        val returnedUid = response.optString("uid")
-                        if (customToken.isBlank() || returnedUid.isBlank()) throw IllegalStateException("Invalid identity response")
-                        runOnUiThread {
-                            auth.signInWithCustomToken(customToken)
-                                .addOnSuccessListener { signIn ->
-                                    val user = signIn.user
-                                    if (user == null || user.uid != returnedUid) {
-                                        auth.signOut()
-                                        Log.w("COMMS-O1", "Firebase UID did not match the redeemed Rustite identity.")
-                                        return@addOnSuccessListener
-                                    }
-                                    ensureIdentityProfile(app, user.uid, user.displayName)
-                                }
-                                .addOnFailureListener { error ->
-                                    Log.w("COMMS-O1", "Firebase custom-token sign-in failed.", error)
-                                }
+                        .addOnFailureListener { error ->
+                            Log.w("COMMS-O1", "Firebase custom-token sign-in failed.", error)
                         }
-                    } catch (error: Exception) {
-                        Log.w("COMMS-O1", "Cloudflare identity handoff could not be redeemed.", error)
-                    }
-                }.start()
+                }
+            } catch (error: Exception) {
+                Log.w("COMMS-O1", "Cloudflare identity handoff could not be redeemed.", error)
             }
-            ?.addOnFailureListener { error ->
-                Log.w("COMMS-O1", "Could not obtain the Rustite Firebase session.", error)
-            }
+        }.start()
     }
 
     private fun ensureIdentityProfile(app: FirebaseApp, uid: String, displayName: String?) {
