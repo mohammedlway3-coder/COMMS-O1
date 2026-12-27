@@ -1,7 +1,8 @@
 // COMMS-O1 Cloudflare Worker: signaling, TURN credentials, and Firebase identity handoff.
 export class SignalingHub {
-  constructor(state) { this.state = state; this.rooms = new Map(); this.clients = new Map(); this.turnRequests = new Map(); this.identityRequests = new Map(); }
-  async fetch(request, env) {
+  constructor(state, env) { this.state = state; this.env = env; this.rooms = new Map(); this.clients = new Map(); this.turnRequests = new Map(); this.identityRequests = new Map(); }
+  async fetch(request) {
+    const env = this.env;
     const url = new URL(request.url);
     if (url.pathname === "/turn-credentials") return this.turnCredentials(request);
     if (url.pathname === "/identity/create" || url.pathname === "/identity/redeem") {
@@ -188,5 +189,5 @@ export default { async fetch(request,env){
     headers.set("X-Internal-Turnix-Token", env.TURNIX_API_TOKEN || "");
     request = new Request(request, { headers });
   }
-  return env.HUB.get(id).fetch(request,env);
+  return env.HUB.get(id).fetch(request);
 } };
