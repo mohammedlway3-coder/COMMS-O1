@@ -63,17 +63,33 @@ The smoke tests require Node.js and a C++ compiler. They check syntax, expected 
 
 ## 5. Firebase identity integration
 
-The Android companion contains the first native Firebase identity handoff client. To enable it:
+COMMS-O1 uses Rustite's existing Firebase account through a short-lived, single-use exchange code. The exchange is handled by the existing Cloudflare Worker so both apps use the same backend and Durable Object storage.
 
-1. In the existing Firebase project `rustite-8bfd9`, register a new Android app with package name `org.comms.o1`.
-2. Download that app's `google-services.json` and place it at `android/app/google-services.json`.
-3. Deploy the Rustite repository's Cloud Functions and Firestore rules for the exchange-code functions and `commsProfiles`.
-4. Open COMMS-O1 from Rustite Store while signed in with a verified Rustite account. Rustite passes a short-lived, single-use exchange code; COMMS-O1 redeems it and signs into Firebase with a custom token for the same UID.
-5. The app creates a minimal Firestore identity profile at `commsProfiles/{uid}`. The UI displays the account's display name and a short UID prefix.
+### Required setup
 
-The Firebase config file contains public client configuration, not service-account credentials. Never add a service-account JSON, Admin SDK private key, or other server secret to this Android project. Until the Android app is registered and the backend is deployed, the UI remains in unlinked/standalone mode.
+1. In Firebase project `rustite-8bfd9`, register an Android app with package name `org.comms.o1`.
+2. Download its `google-services.json` and place it at `android/app/google-services.json`.
+3. Configure the existing Cloudflare Worker with:
+   - `FIREBASE_PROJECT_ID` as a text variable (`rustite-8bfd9`).
+   - `FIREBASE_WEB_API_KEY` as a secret.
+   - `FIREBASE_SERVICE_ACCOUNT_JSON` as a secret containing the service-account JSON. Never commit this JSON or put it in the APK.
+   - Keep `TURNIX_API_TOKEN` configured if the existing TURN credential endpoint is used.
+4. Deploy the Worker from the repository root with `npx wrangler deploy --config cloudflare/wrangler.toml`.
 
-This first step establishes shared account identity and a private profile record. Contact discovery, friend requests, conversation membership, persistent messages, notifications, and production end-to-end encryption are separate follow-up stages and are not claimed to work yet.
+### Exchange flow
+
+1. Rustite requires a signed-in, email-verified Firebase user and obtains that user's Firebase ID token.
+2. Rustite sends `POST /identity/create` to the existing Worker with the ID token in the Authorization Bearer header and component ID `dev.rustite.comms-o1`.
+3. The Worker verifies the ID token with Firebase Identity Toolkit, then stores only the SHA-256 digest of a random 256-bit exchange code, the UID, component ID, and 90-second expiry in the existing Durable Object.
+4. Rustite passes the raw one-time code to the installed Android package `org.comms.o1` through the explicit launch intent.
+5. COMMS-O1 sends `POST /identity/redeem` to the same Worker. The Durable Object atomically consumes the code, and the Worker signs a Firebase custom token for the original UID.
+6. COMMS-O1 signs into Firebase with that custom token, verifies that the resulting UID matches the Worker response, and creates a minimal owner-keyed profile at `commsProfiles/{uid}`.
+
+The exchange code is the only credential passed between the apps. Firebase ID tokens, refresh tokens, service-account credentials, and private signing keys are never placed in intents, JavaScript, or the Android package.
+
+The Firebase config file contains public client configuration, not service-account credentials. Until the Android app is registered and the Worker secrets are configured, the app remains in unlinked/standalone mode.
+
+This establishes shared account identity and a minimal profile only. Contact discovery, friend requests, conversation membership, persistent messages, notifications, and production end-to-end encryption are separate follow-up stages and are not claimed to work yet.
 
 ## 6. Rustite integration guidance
 
