@@ -1,0 +1,31 @@
+name: Cloudflare Worker validation
+
+on:
+  pull_request:
+    paths:
+      - "cloudflare/**"
+      - ".github/workflows/cloudflare-worker.yml"
+  push:
+    branches: [main]
+    paths:
+      - "cloudflare/**"
+      - ".github/workflows/cloudflare-worker.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-worker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check Worker JavaScript syntax
+        run: node --check cloudflare/src/index.js
+      - name: Test Firebase identity exchange
+        run: node --test cloudflare/tests/identity.test.mjs
+      - name: Validate Wrangler configuration and bundle
+        run: npx --yes wrangler@4.177.0 deploy --dry-run --config cloudflare/wrangler.toml
